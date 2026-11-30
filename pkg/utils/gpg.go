@@ -1,59 +1,56 @@
 package utils
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"strings"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
-	"github.com/ProtonMail/go-crypto/openpgp/packet"
+	"github.com/ProtonMail/gopenpgp/v2/crypto"
 )
 
 const FedoraSigningKeyURL string = "https://fedoraproject.org/fedora.gpg"
 
 func VerifyGPGSignature(targetFilePath, signatureFilePath string) error {
-	targetFile, err := os.Open(targetFilePath)
+	targetData, err := os.ReadFile(targetFilePath)
 	if err != nil {
-		return fmt.Errorf("failed to open file '%s': %w", targetFilePath, err)
+		return fmt.Errorf("failed to read file '%s': %w", targetFilePath, err)
 	}
-	defer func() {
-		closeErr := targetFile.Close()
-		if closeErr != nil {
-			fmt.Fprintf(os.Stderr, "failed to close file '%s': %v\n", targetFilePath, err)
-		}
-	}()
 
-	signatureFile, err := os.Open(signatureFilePath)
+	signatureData, err := os.ReadFile(signatureFilePath)
 	if err != nil {
-		return fmt.Errorf("failed to open file '%s': %w", signatureFilePath, err)
+		return fmt.Errorf("failed to read signature file '%s': %w", signatureFilePath, err)
 	}
-	defer func() {
-		closeErr := signatureFile.Close()
-		if closeErr != nil {
-			fmt.Fprintf(os.Stderr, "failed to close '%s': %v\n", signatureFilePath, err)
-		}
-	}()
 
-	fedoraKey, err := GetFedoraGPGKeys()
+	fedoraKeyData, err := GetFedoraGPGKeys()
 	if err != nil {
 		return fmt.Errorf("failed to retrieve Fedora GPG signing keys: %w", err)
 	}
 	defer func() {
-		closeErr := fedoraKey.Close()
+		closeErr := fedoraKeyData.Close()
 		if closeErr != nil {
-			fmt.Fprintf(os.Stderr, "failed to close fedora signing key: %v\n", err)
+			fmt.Fprintf(os.Stderr, "failed to close fedora signing key: %v\n", closeErr)
 		}
 	}()
 
-	keyRing, err := openpgp.ReadKeyRing(fedoraKey)
+	keyBytes, err := io.ReadAll(fedoraKeyData)
 	if err != nil {
 		return fmt.Errorf("failed to read Fedora GPG signing keys: %w", err)
 	}
 
-	_, err = openpgp.CheckArmoredDetachedSignature(keyRing, targetFile, signatureFile, &packet.Config{})
+	key, err := crypto.NewKey(keyBytes)
+	if err != nil {
+		return fmt.Errorf("failed to parse Fedora GPG signing keys: %w", err)
+	}
+
+	keyRing, err := crypto.NewKeyRing(key)
+	if err != nil {
+		return fmt.Errorf("failed to create key ring from Fedora GPG signing keys: %w", err)
+	}
+
+	err = keyRing.VerifyDetached(crypto.NewPlainMessage(targetData), crypto.NewPGPSignature(signatureData), crypto.GetUnixTime())
 	if err != nil {
 		return fmt.Errorf("failed to verify file signature: %w", err)
 	}
@@ -85,41 +82,64 @@ func VerifyAndExtractSignedMessage(signedFilePath string, armoredPublicKeys ...s
 		return nil, errors.New("no public keys provided for signature verification")
 	}
 
-	signedFile, err := os.Open(signedFilePath)
+	signedData, err := os.ReadFile(signedFilePath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open file '%s': %w", signedFilePath, err)
+		return nil, fmt.Errorf("failed to read file '%s': %w", signedFilePath, err)
 	}
-	defer func() {
-		closeErr := signedFile.Close()
-		if closeErr != nil {
-			fmt.Fprintf(os.Stderr, "failed to close file '%s': %v\n", signedFilePath, closeErr)
-		}
-	}()
 
-	var keyRing openpgp.EntityList
-	for _, armoredKey := range armoredPublicKeys {
-		entities, err := openpgp.ReadArmoredKeyRing(strings.NewReader(armoredKey))
+	// Create a key ring from all provided public keys
+	var publicKeyRing *crypto.KeyRing
+	for i, armoredKey := range armoredPublicKeys {
+		key, err := crypto.NewKeyFromArmored(armoredKey)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse pinned public key: %w", err)
 		}
-		keyRing = append(keyRing, entities...)
+
+		if i == 0 {
+			publicKeyRing, err = crypto.NewKeyRing(key)
+			if err != nil {
+				return nil, fmt.Errorf("failed to create key ring: %w", err)
+			}
+		} else {
+			err = publicKeyRing.AddKey(key)
+			if err != nil {
+				return nil, fmt.Errorf("failed to add key to key ring: %w", err)
+			}
+		}
 	}
 
-	md, err := openpgp.ReadMessage(signedFile, keyRing, nil, &packet.Config{})
+	// Decrypt and verify the signed message using DecryptStream for better verification control
+	messageReader := bytes.NewReader(signedData)
+
+	// Create an empty keyring for decryption (message is not encrypted, only signed)
+	emptyKeyRing, err := crypto.NewKeyRing(nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read signed message '%s': %w", signedFilePath, err)
+		// If we can't create an empty keyring, try decrypting with the verify keyring
+		emptyKeyRing = nil
 	}
 
-	plaintext, err := io.ReadAll(md.UnverifiedBody)
+	var plainMessageReader *crypto.PlainMessageReader
+	if emptyKeyRing != nil {
+		plainMessageReader, err = emptyKeyRing.DecryptStream(messageReader, publicKeyRing, crypto.GetUnixTime())
+	} else {
+		// Fallback: use publicKeyRing for both decrypt and verify
+		plainMessageReader, err = publicKeyRing.DecryptStream(messageReader, publicKeyRing, crypto.GetUnixTime())
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt/verify signed message '%s': %w", signedFilePath, err)
+	}
+
+	// Read the plaintext
+	plaintext, err := io.ReadAll(plainMessageReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read plaintext from '%s': %w", signedFilePath, err)
+	}
+
+	// Verify the signature
+	err = plainMessageReader.VerifySignature()
 	if err != nil {
 		return nil, fmt.Errorf("signature verification failed for '%s': %w", signedFilePath, err)
-	}
-
-	if !md.IsSigned || md.SignedBy == nil {
-		return nil, fmt.Errorf("'%s' is not signed by any of the pinned public keys", signedFilePath)
-	}
-	if md.SignatureError != nil {
-		return nil, fmt.Errorf("signature verification failed for '%s': %w", signedFilePath, md.SignatureError)
 	}
 
 	return plaintext, nil
