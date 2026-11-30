@@ -1,14 +1,12 @@
 package utils
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
-	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/gopenpgp/v2/crypto"
 )
 
 // testDataSignedChecksum is a real sha256sum.txt.gpg fetched from
@@ -112,16 +110,13 @@ func TestVerifyAndExtractSignedMessage_InvalidSignedMessage(t *testing.T) {
 func TestRedHatReleaseKey2ArmoredPublicKey_HasExpectedKeyID(t *testing.T) {
 	t.Parallel()
 
-	entities, err := openpgp.ReadArmoredKeyRing(strings.NewReader(RedHatReleaseKey2ArmoredPublicKey))
+	key, err := crypto.NewKeyFromArmored(RedHatReleaseKey2ArmoredPublicKey)
 	if err != nil {
 		t.Fatalf("failed to parse pinned key: %v", err)
 	}
-	if len(entities) != 1 {
-		t.Fatalf("expected exactly 1 entity in pinned key ring, got %d", len(entities))
-	}
 
 	const expectedKeyID = "199E2F91FD431D51"
-	gotKeyID := entities[0].PrimaryKey.KeyIdString()
+	gotKeyID := key.GetHexKeyID()
 	if !strings.EqualFold(gotKeyID, expectedKeyID) {
 		t.Fatalf("unexpected key id: got %s, want %s", gotKeyID, expectedKeyID)
 	}
@@ -132,22 +127,15 @@ func TestRedHatReleaseKey2ArmoredPublicKey_HasExpectedKeyID(t *testing.T) {
 func generateTestArmoredPublicKey(t *testing.T) string {
 	t.Helper()
 
-	entity, err := openpgp.NewEntity("test", "", "test@example.com", nil)
+	key, err := crypto.GenerateKey("test", "test@example.com", "rsa", 2048)
 	if err != nil {
 		t.Fatalf("failed to generate throwaway test key: %v", err)
 	}
 
-	var buf bytes.Buffer
-	armorWriter, err := armor.Encode(&buf, "PGP PUBLIC KEY BLOCK", nil)
+	armoredKey, err := key.Armor()
 	if err != nil {
-		t.Fatalf("failed to create armor encoder: %v", err)
-	}
-	if err := entity.Serialize(armorWriter); err != nil {
-		t.Fatalf("failed to serialize test key: %v", err)
-	}
-	if err := armorWriter.Close(); err != nil {
-		t.Fatalf("failed to close armor encoder: %v", err)
+		t.Fatalf("failed to armor test key: %v", err)
 	}
 
-	return buf.String()
+	return armoredKey
 }
