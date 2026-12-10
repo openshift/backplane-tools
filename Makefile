@@ -17,7 +17,7 @@ OS := $(shell go env GOOS | sed 's/[a-z]/\U&/')
 ARCH := $(shell go env GOARCH)
 
 GORELEASER_VERSION="v1.15.0"
-GOLANGCI_LINT_VERSION="v2.11.4"
+GOLANGCI_LINT_VERSION="v2.15.0"
 
 .PHONY: download-goreleaser
 download-goreleaser:
