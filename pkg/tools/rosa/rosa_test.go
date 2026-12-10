@@ -39,8 +39,8 @@ func TestFindExecutableAsset(t *testing.T) {
 			wantError  bool
 		}{
 			name:       "ROSA macOS arm64 release",
-			assetNames: []string{"rosa-macos-arm64.tar.gz", "rosa_darwin_arm64.zip", "rosa_1.2.68_SHA256SUMS"},
-			want:       "rosa_darwin_arm64.zip",
+			assetNames: []string{"rosa-macos-arm64.tar.gz", zipName, "rosa_1.2.68_SHA256SUMS"},
+			want:       zipName,
 		})
 	}
 

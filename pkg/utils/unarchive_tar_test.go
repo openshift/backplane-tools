@@ -12,12 +12,13 @@ import (
 
 func TestUnarchive_ValidTarGz(t *testing.T) {
 	t.Parallel()
+	const fileContents = "binary contents"
 
 	source := filepath.Join(t.TempDir(), "valid.tar.gz")
 	dest := t.TempDir()
 
 	if err := writeTarGz(source, map[string]string{
-		"subdir/tool": "binary contents",
+		"subdir/tool": fileContents,
 	}); err != nil {
 		t.Fatalf("failed to create test archive: %v", err)
 	}
@@ -31,8 +32,8 @@ func TestUnarchive_ValidTarGz(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to read extracted file: %v", err)
 	}
-	if string(data) != "binary contents" {
-		t.Fatalf("got %q, want %q", string(data), "binary contents")
+	if string(data) != fileContents {
+		t.Fatalf("got %q, want %q", string(data), fileContents)
 	}
 }
 
