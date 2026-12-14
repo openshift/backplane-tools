@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
-	"github.com/google/go-github/v51/github"
+	"github.com/google/go-github/v80/github"
 	"github.com/openshift/backplane-tools/pkg/utils"
 	"golang.org/x/oauth2"
 )
@@ -117,7 +117,7 @@ func (s Source) DownloadReleaseAssets(assets []*github.ReleaseAsset, dir string)
 }
 
 func (s Source) downloadReleaseAsset(asset *github.ReleaseAsset, dir string) error {
-	// Per the documentation for this method (https://pkg.go.dev/github.com/google/go-github/v51/github#RepositoriesService.DownloadReleaseAsset),
+	// Per the documentation for this method (https://pkg.go.dev/github.com/google/go-github/v80/github#RepositoriesService.DownloadReleaseAsset),
 	// a redirectURL will not be returned if an http.Client is provided for the followRedirectsClient argument.
 	reader, _, err := s.client.Repositories.DownloadReleaseAsset(context.TODO(), s.Owner, s.Repo, asset.GetID(), s.client.Client())
 	if err != nil {

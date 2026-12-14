@@ -40,7 +40,7 @@ func safeJoinFrom(destination, base, name string) (string, error) {
 
 // Unarchive decompresses and extracts the contents of .tar.gz bundles to the specified destination
 func Unarchive(source string, destination string) error {
-	src, err := os.Open(source)
+	src, err := os.Open(source) // #nosec G304 -- Caller supplies the local downloaded archive.
 	if err != nil {
 		return fmt.Errorf("failed to open tarball '%s': %w", source, err)
 	}
@@ -78,7 +78,7 @@ func Unarchive(source string, destination string) error {
 			if err != nil {
 				return err
 			}
-			err = os.MkdirAll(dirPath, f.FileInfo().Mode())
+			err = os.MkdirAll(dirPath, f.FileInfo().Mode().Perm()&0o750)
 			if err != nil {
 				return fmt.Errorf("failed to create a directory: %w", err)
 			}
@@ -119,7 +119,11 @@ func Unarchive(source string, destination string) error {
 
 // Unzip extracts files from a zip archive to the specified destination directory.
 func Unzip(source string, destination string) error {
-	reader, err := zip.OpenReader(source)
+	return unzip(source, destination, 4<<30)
+}
+
+func unzip(source, destination string, remaining int64) error {
+	reader, err := zip.OpenReader(source) // #nosec G304 -- Caller supplies the local downloaded archive.
 	if err != nil {
 		return err
 	}
@@ -130,49 +134,50 @@ func Unzip(source string, destination string) error {
 		}
 	}(reader)
 
-	if err := os.MkdirAll(destination, os.ModePerm); err != nil {
+	if err := os.MkdirAll(destination, 0o750); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(destination)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 
 	for _, file := range reader.File {
-		filePath, err := safeJoinUnder(destination, file.Name)
-		if err != nil {
-			return err
+		if !filepath.IsLocal(file.Name) {
+			return fmt.Errorf("invalid zip entry path: %q", file.Name)
 		}
-
 		if file.FileInfo().IsDir() {
-			err := os.MkdirAll(filePath, os.ModePerm)
-			if err != nil {
+			if err := root.MkdirAll(file.Name, 0o750); err != nil {
 				return err
 			}
 			continue
 		}
-
-		if err := os.MkdirAll(filepath.Dir(filePath), os.ModePerm); err != nil {
+		if remaining < 0 || file.UncompressedSize64 > uint64(remaining) {
+			return fmt.Errorf("zip extraction limit exceeded at %q", file.Name)
+		}
+		if err := root.MkdirAll(filepath.Dir(file.Name), 0o750); err != nil {
 			return err
 		}
-
 		inputFile, err := file.Open()
 		if err != nil {
 			return err
 		}
-
-		outputFile, err := os.OpenFile(filePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode())
+		outputFile, err := root.OpenFile(file.Name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, file.Mode().Perm()&0o755)
 		if err != nil {
-			inputFile.Close()
+			return errors.Join(err, inputFile.Close())
+		}
+		n, copyErr := io.CopyN(outputFile, inputFile, remaining+1)
+		remaining -= n
+		if remaining < 0 {
+			copyErr = fmt.Errorf("zip extraction limit exceeded at %q", file.Name)
+		} else if errors.Is(copyErr, io.EOF) {
+			copyErr = nil
+		}
+		if err := errors.Join(copyErr, inputFile.Close(), outputFile.Close()); err != nil {
 			return err
 		}
-
-		if _, err := io.Copy(outputFile, inputFile); err != nil {
-			inputFile.Close()
-			outputFile.Close()
-			return err
-		}
-
-		inputFile.Close()
-		outputFile.Close()
 	}
-
 	return nil
 }
 
@@ -181,7 +186,7 @@ func extractFile(destination string, f *tar.Header, arc io.Reader) error {
 	if err != nil {
 		return err
 	}
-	return WriteFile(arc, path, os.FileMode(f.Mode))
+	return WriteFile(arc, path, f.FileInfo().Mode().Perm()&0o755)
 }
 
 func makeParentDir(destination, name string) error {
@@ -194,7 +199,7 @@ func makeParentDir(destination, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(parentPath, os.FileMode(0o755)); err != nil {
+	if err := os.MkdirAll(parentPath, 0o750); err != nil {
 		return fmt.Errorf("failed to create parent directory: %w", err)
 	}
 	return nil

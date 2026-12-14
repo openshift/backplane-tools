@@ -4,17 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
-	gogithub "github.com/google/go-github/v51/github"
+	gogithub "github.com/google/go-github/v80/github"
 
 	"github.com/openshift/backplane-tools/pkg/sources/github"
 	"github.com/openshift/backplane-tools/pkg/tools/base"
 	"github.com/openshift/backplane-tools/pkg/utils"
-)
-
-const (
-	toolChecksumAssetName = "checksums.txt"
 )
 
 // Tool implements the interface to manage the 'omc' binary
@@ -46,47 +41,25 @@ func (t *Tool) Install() error {
 	}
 	toolArchiveAsset := matches[0]
 
-	matches = github.FindAssetsContaining([]string{toolChecksumAssetName}, release.Assets)
-	if len(matches) != 1 {
-		return fmt.Errorf("unexpected number of checksum assets found: expected 1, got %d.\nMatching assets: %v", len(matches), matches)
-	}
-	checksumAsset := matches[0]
-
 	// Download the arch- & os-specific assets
 	toolDir := t.ToolDir()
 	versionedDir := filepath.Join(toolDir, release.GetTagName())
-	err = os.MkdirAll(versionedDir, os.FileMode(0o755))
+	err = os.MkdirAll(versionedDir, os.FileMode(0o750))
 	if err != nil {
 		return fmt.Errorf("failed to create version-specific directory '%s': %w", versionedDir, err)
 	}
 
-	err = t.Source.DownloadReleaseAssets([]*gogithub.ReleaseAsset{checksumAsset, toolArchiveAsset}, versionedDir)
+	err = t.Source.DownloadReleaseAssets([]*gogithub.ReleaseAsset{toolArchiveAsset}, versionedDir)
 	if err != nil {
 		return fmt.Errorf("failed to download one or more assets: %w", err)
 	}
 
-	// Verify checksum of downloaded assets
 	toolArchiveFilepath := filepath.Join(versionedDir, toolArchiveAsset.GetName())
-	binarySum, err := utils.Md5sum(toolArchiveFilepath)
-	if err != nil {
-		return fmt.Errorf("failed to calculate checksum for '%s': %w", toolArchiveFilepath, err)
+	if err := verifyAssetDigest(toolArchiveFilepath, toolArchiveAsset.GetDigest()); err != nil {
+		return err
 	}
-
-	checksumFilePath := filepath.Join(versionedDir, checksumAsset.GetName())
-	checksumLine, err := utils.GetLineInFileMatchingKey(checksumFilePath, toolArchiveAsset.GetName())
-	if err != nil {
-		return fmt.Errorf("failed to retrieve checksum from file '%s': %w", checksumFilePath, err)
-	}
-	checksumTokens := strings.Fields(checksumLine)
-	if len(checksumTokens) != 2 {
-		return fmt.Errorf("the checksum file '%s' is invalid: expected 2 fields, got %d", checksumFilePath, len(checksumTokens))
-	}
-	actual := checksumTokens[0]
 
 	toolExecutable := t.ExecutableName()
-	if strings.TrimSpace(binarySum) != strings.TrimSpace(actual) {
-		return fmt.Errorf("warning: Checksum for '%s' does not match the calculated value. Please retry installation. If issue persists, this tool can be downloaded manually at %s", toolExecutable, toolArchiveAsset.GetBrowserDownloadURL())
-	}
 
 	// Untar binary bundle
 	err = utils.Unarchive(toolArchiveFilepath, versionedDir)
@@ -105,6 +78,20 @@ func (t *Tool) Install() error {
 	err = os.Symlink(toolBinaryFilepath, latestFilePath)
 	if err != nil {
 		return fmt.Errorf("failed to link new '%s' binary to '%s': %w", toolExecutable, base.LatestDir, err)
+	}
+	return nil
+}
+
+func verifyAssetDigest(path, digest string) error {
+	if digest == "" {
+		return fmt.Errorf("GitHub release asset %q has no digest", path)
+	}
+	sum, err := utils.Sha256sum(path)
+	if err != nil {
+		return err
+	}
+	if digest != "sha256:"+sum {
+		return fmt.Errorf("SHA-256 digest for %q does not match GitHub release metadata", path)
 	}
 	return nil
 }

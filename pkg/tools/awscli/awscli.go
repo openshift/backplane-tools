@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -30,11 +31,17 @@ func New() *Tool {
 	return t
 }
 
+var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
 func (t *Tool) Install() error {
 	// Pull latest version from GH
 	version, err := t.LatestVersion()
 	if err != nil {
 		return err
+	}
+
+	if !releaseVersion.MatchString(version) {
+		return fmt.Errorf("invalid AWS CLI version: %q", version)
 	}
 
 	var (
@@ -75,7 +82,7 @@ func (t *Tool) Install() error {
 	}
 
 	// Download the latest awscli
-	err = os.MkdirAll(versionedDir, os.FileMode(0o755))
+	err = os.MkdirAll(versionedDir, os.FileMode(0o750))
 	if err != nil {
 		return fmt.Errorf("failed to create version-specific directory '%s': %w", versionedDir, err)
 	}
@@ -102,7 +109,7 @@ func (t *Tool) Install() error {
 			return fmt.Errorf("error renaming directory %w", err)
 		}
 	} else {
-		cmd := exec.Command("pkgutil", "--expand-full", awsArchiveFilepath, awsNewInstallDir)
+		cmd := exec.Command("/usr/sbin/pkgutil", "--expand-full", awsArchiveFilepath, awsNewInstallDir) // #nosec G204 -- Literal executable and flags; both arguments are absolute local paths.
 		err = cmd.Run()
 		if err != nil {
 			return fmt.Errorf("failed to extract the aws-cli file '%s': %w", awsArchiveFilepath, err)
@@ -170,12 +177,12 @@ then
   exit 5
 fi
 `)
-	fmt.Fprintf(&builder, "exec %s \"$@\"\n", awsPath)
+	fmt.Fprintf(&builder, "exec '%s' \"$@\"\n", strings.ReplaceAll(awsPath, "'", "'\\''"))
 
 	input := builder.String()
 	awsWrapperPath := filepath.Join(versionedDir, "aws")
 
-	err := os.WriteFile(awsWrapperPath, []byte(input), 0o755)
+	err := os.WriteFile(awsWrapperPath, []byte(input), 0o700) // #nosec G306 -- Owner-only executable wrapper.
 	if err != nil {
 		return "", fmt.Errorf("failed to create exec file: %w", err)
 	}

@@ -174,28 +174,9 @@ backplane-tools cleanup <tool name>
 
 ### Release backplane-tools
 
-Releases are published manually; pushing a tag does not trigger a release workflow. The `make release` target runs GoReleaser, but it does not create or push a Git tag. Release from a clean checkout of the commit you intend to publish, after it has been merged into `upstream/main`.
+To publish a release, open a PR bumping `VERSION` to an unused `MAJOR.MINOR.PATCH` value (no `v` prefix). When it merges to `main`, GitHub Actions runs `gosec` and `govulncheck` for all release platforms, tags the merged commit as `vMAJOR.MINOR.PATCH`, and publishes the archives and checksums with GoReleaser. Pushing a tag alone does not trigger a release.
 
-```shell
-git fetch upstream --tags
-git switch main
-git merge --ff-only upstream/main
-make test
-git tag -a vX.Y.Z -m "vX.Y.Z"
-git push upstream vX.Y.Z
-```
-
-Replace `vX.Y.Z` with the new version. In this repository, `upstream` is `github.com/openshift/backplane-tools`; do not push the release tag only to your fork. GoReleaser needs that tag to determine the release version.
-
-Authenticate with a GitHub token authorized to create releases in `openshift/backplane-tools`, then publish:
-
-```shell
-make download-goreleaser
-export GITHUB_TOKEN="$(gh auth token)"
-make release
-```
-
-`make release` uploads the release and assets to GitHub. Check the [releases page](https://github.com/openshift/backplane-tools/releases) for the new version and its archives and checksums. If publishing fails after the tag is pushed, fix the cause and retry the release; do not move or recreate the published tag.
+Run `make scan-sast scan-sca` to check your platform locally. After merging, check the [releases page](https://github.com/openshift/backplane-tools/releases). If publishing fails after the tag is pushed, inspect the failed job and rerun it after resolving the cause. If a partial release already exists, review it before retrying. Do not move the tag.
 
 ## Design
 

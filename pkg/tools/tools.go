@@ -199,11 +199,11 @@ func Install(tools []Tool) error {
 }
 
 func createInstallDir() error {
-	return os.MkdirAll(base.InstallDir, os.FileMode(0o755))
+	return os.MkdirAll(base.InstallDir, os.FileMode(0o750))
 }
 
 func createLatestDir() error {
-	return os.MkdirAll(base.LatestDir, os.FileMode(0o755))
+	return os.MkdirAll(base.LatestDir, os.FileMode(0o750))
 }
 
 func RemoveInstallDir() error {

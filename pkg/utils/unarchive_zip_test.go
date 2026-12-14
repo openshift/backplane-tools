@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,6 +53,21 @@ func TestUnzip_PathTraversalRejected(t *testing.T) {
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
 		os.Remove(outside)
 		t.Fatal("path traversal wrote outside destination directory")
+	}
+}
+
+func TestUnzip_RejectsTotalSizeAboveLimit(t *testing.T) {
+	t.Parallel()
+
+	source := filepath.Join(t.TempDir(), "large.zip")
+	if err := writeZip(source, map[string]string{"a": "1234", "b": "5678"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := unzip(source, t.TempDir(), 7); err == nil || !strings.Contains(err.Error(), "limit exceeded") {
+		t.Fatalf("expected extraction limit error, got %v", err)
+	}
+	if err := unzip(source, t.TempDir(), 8); err != nil {
+		t.Fatalf("archive exactly at the limit should extract: %v", err)
 	}
 }
 

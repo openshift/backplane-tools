@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -31,14 +32,19 @@ func New() *Tool {
 	return t
 }
 
+var releaseVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.-]*$`)
+
 func (t *Tool) Install() error {
 	version, err := t.LatestVersion()
 	if err != nil {
 		return fmt.Errorf("failed to retrieve version info: %w", err)
 	}
 
+	if !releaseVersion.MatchString(version) {
+		return fmt.Errorf("invalid OpenShift client version: %q", version)
+	}
 	versionedDir := filepath.Join(t.ToolDir(), version)
-	err = os.MkdirAll(versionedDir, os.FileMode(0o755))
+	err = os.MkdirAll(versionedDir, os.FileMode(0o750))
 	if err != nil {
 		return fmt.Errorf("failed to create version-specific directory '%s': %w", versionedDir, err)
 	}
@@ -50,17 +56,10 @@ func (t *Tool) Install() error {
 		clientArchiveName = fmt.Sprintf("openshift-client-mac-%s.tar.gz", version)
 	}
 
-	clientArchiveSlug, err := url.JoinPath(t.BaseSlug, clientArchiveName)
-	if err != nil {
-		return fmt.Errorf("failed to build client URL: %w", err)
-	}
+	clientArchiveSlug := strings.TrimRight(t.BaseSlug, "/") + "/" + clientArchiveName
 	clientArchiveFilePath, err := t.Source.DownloadFile(clientArchiveSlug, versionedDir)
 	if err != nil {
 		return fmt.Errorf("failed to download client archive file %s: %w", clientArchiveSlug, err)
-	}
-	err = os.Chmod(clientArchiveFilePath, os.FileMode(0o755))
-	if err != nil {
-		return fmt.Errorf("failed to update file mode for %s: %w", clientArchiveFilePath, err)
 	}
 
 	// Download the GPG-signed checksum file rather than the plaintext sha256sum.txt.

@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	gogithub "github.com/google/go-github/v51/github"
+	gogithub "github.com/google/go-github/v80/github"
 
 	"github.com/openshift/backplane-tools/pkg/sources/github"
 	"github.com/openshift/backplane-tools/pkg/tools/base"
@@ -49,7 +49,7 @@ func (t *Tool) Install() error {
 	// Download the arch- & os-specific assets
 	toolDir := t.ToolDir()
 	versionedDir := filepath.Join(toolDir, release.GetTagName())
-	err = os.MkdirAll(versionedDir, os.FileMode(0o755))
+	err = os.MkdirAll(versionedDir, os.FileMode(0o750))
 	if err != nil {
 		return fmt.Errorf("failed to create version-specific directory '%s': %w", versionedDir, err)
 	}

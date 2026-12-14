@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/openshift/backplane-tools/pkg/utils"
 )
@@ -35,7 +36,7 @@ func (s Source) DownloadFile(path, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to build URL: %w", err)
 	}
-	resp, err := http.Get(url)
+	resp, err := http.Get(url) // #nosec G107 -- The configured source supplies the host, not the requested path.
 	if err != nil {
 		return "", fmt.Errorf("failed to GET '%s': %w", url, err)
 	}
@@ -50,6 +51,9 @@ func (s Source) DownloadFile(path, dir string) (string, error) {
 	}
 
 	_, fileName := filepath.Split(path)
+	if fileName == "" || fileName == "." || fileName == ".." {
+		return "", fmt.Errorf("invalid download file name: %q", fileName)
+	}
 	filePath := filepath.Join(dir, fileName)
 	err = utils.WriteFile(resp.Body, filePath, os.FileMode(0o755))
 	if err != nil {
@@ -65,7 +69,7 @@ func (s Source) GetFileContents(path string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to build URL: %w", err)
 	}
-	resp, err := http.Get(url)
+	resp, err := http.Get(url) // #nosec G107 -- The configured source supplies the host, not the requested path.
 	if err != nil {
 		return nil, fmt.Errorf("failed to GET '%s': %w", url, err)
 	}
@@ -77,5 +81,18 @@ func (s Source) GetFileContents(path string) (io.ReadCloser, error) {
 
 // buildURL constructs the full URL the source should operate on given the path of the file we're trying to retrieve
 func (s Source) BuildURL(path string) (string, error) {
-	return url.JoinPath(s.BaseURL, path)
+	base, err := url.Parse(s.BaseURL)
+	if err != nil {
+		return "", err
+	}
+	for segment := range strings.SplitSeq(path, "/") {
+		if segment == "." || segment == ".." {
+			return "", fmt.Errorf("invalid source path: %q", path)
+		}
+		if segment != "" {
+			base.Path = strings.TrimRight(base.Path, "/") + "/" + segment
+			base.RawPath = ""
+		}
+	}
+	return base.String(), nil
 }

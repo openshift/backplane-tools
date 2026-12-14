@@ -2,11 +2,13 @@ module github.com/openshift/backplane-tools
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	cloud.google.com/go/storage v1.71.1
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/cli/go-gh/v2 v2.17.1
-	github.com/google/go-github/v51 v51.0.0
+	github.com/google/go-github/v80 v80.0.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.317.0
