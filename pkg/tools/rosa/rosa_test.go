@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"testing"
 
-	gogithub "github.com/google/go-github/v51/github"
+	gogithub "github.com/google/go-github/v80/github"
 )
 
 func TestFindExecutableAsset(t *testing.T) {
@@ -49,7 +49,7 @@ func TestFindExecutableAsset(t *testing.T) {
 			t.Parallel()
 			assets := make([]*gogithub.ReleaseAsset, 0, len(test.assetNames))
 			for _, name := range test.assetNames {
-				assets = append(assets, &gogithub.ReleaseAsset{Name: gogithub.String(name)})
+				assets = append(assets, &gogithub.ReleaseAsset{Name: gogithub.Ptr(name)})
 			}
 			got, err := findExecutableAsset(assets)
 			if test.wantError {
@@ -105,7 +105,7 @@ func TestFindChecksumAsset(t *testing.T) {
 
 			assets := make([]*gogithub.ReleaseAsset, 0, len(test.assetNames))
 			for _, name := range test.assetNames {
-				assets = append(assets, &gogithub.ReleaseAsset{Name: gogithub.String(name)})
+				assets = append(assets, &gogithub.ReleaseAsset{Name: gogithub.Ptr(name)})
 			}
 
 			got, err := findChecksumAsset(assets)

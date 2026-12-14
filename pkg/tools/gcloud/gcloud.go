@@ -54,7 +54,7 @@ func (t *Tool) Install() error {
 	// Create the tool- and version-specific directories for this install
 	toolDir := t.ToolDir()
 	versionedDir := filepath.Join(toolDir, versionName)
-	err = os.MkdirAll(versionedDir, os.FileMode(0o755))
+	err = os.MkdirAll(versionedDir, os.FileMode(0o750))
 	if err != nil {
 		return fmt.Errorf("failed to create version-specific directory '%s': %w", versionedDir, err)
 	}

@@ -15,7 +15,7 @@ import (
 const FedoraSigningKeyURL string = "https://fedoraproject.org/fedora.gpg"
 
 func VerifyGPGSignature(targetFilePath, signatureFilePath string) error {
-	targetFile, err := os.Open(targetFilePath)
+	targetFile, err := os.Open(targetFilePath) // #nosec G304 -- Caller supplies the local downloaded artifact.
 	if err != nil {
 		return fmt.Errorf("failed to open file '%s': %w", targetFilePath, err)
 	}
@@ -26,7 +26,7 @@ func VerifyGPGSignature(targetFilePath, signatureFilePath string) error {
 		}
 	}()
 
-	signatureFile, err := os.Open(signatureFilePath)
+	signatureFile, err := os.Open(signatureFilePath) // #nosec G304 -- Caller supplies the local downloaded signature.
 	if err != nil {
 		return fmt.Errorf("failed to open file '%s': %w", signatureFilePath, err)
 	}
@@ -85,7 +85,7 @@ func VerifyAndExtractSignedMessage(signedFilePath string, armoredPublicKeys ...s
 		return nil, errors.New("no public keys provided for signature verification")
 	}
 
-	signedFile, err := os.Open(signedFilePath)
+	signedFile, err := os.Open(signedFilePath) // #nosec G304 -- Caller supplies the local downloaded signed file.
 	if err != nil {
 		return nil, fmt.Errorf("failed to open file '%s': %w", signedFilePath, err)
 	}

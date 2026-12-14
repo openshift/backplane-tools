@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -71,22 +70,27 @@ func (s *Source) DownloadObject(obj *storage.ObjectAttrs, dir string) error {
 		return fmt.Errorf("failed to create reader for object '%s': %w", obj.Name, err)
 	}
 
-	filePath := filepath.Join(dir, obj.Name)
-	file, err := os.Create(filePath)
+	defer objReader.Close()
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return fmt.Errorf("failed to create file '%s': %w", filePath, err)
+		return err
+	}
+	defer root.Close()
+	file, err := root.Create(obj.Name)
+	if err != nil {
+		return fmt.Errorf("failed to create file '%s': %w", obj.Name, err)
 	}
 
 	defer func() {
 		closeErr := file.Close()
 		if closeErr != nil {
-			fmt.Fprintf(os.Stderr, "failed to close '%s': %v\n", filePath, closeErr)
+			fmt.Fprintf(os.Stderr, "failed to close '%s': %v\n", file.Name(), closeErr)
 		}
 	}()
 
 	err = file.Chmod(0o755)
 	if err != nil {
-		return fmt.Errorf("failed to set permission on '%s': %w", filePath, err)
+		return fmt.Errorf("failed to set permission on '%s': %w", file.Name(), err)
 	}
 
 	_, err = file.ReadFrom(objReader)

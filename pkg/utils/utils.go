@@ -69,7 +69,7 @@ func FileExists(path string) (bool, error) {
 // If a match is found, the entire line is returned.
 // Only the first result is returned. If no lines match, an error is returned
 func GetLineInFileMatchingKey(filepath string, key string) (res string, err error) {
-	file, err := os.Open(filepath)
+	file, err := os.Open(filepath) // #nosec G304 -- Caller supplies the local downloaded checksum file.
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +135,7 @@ func GetLineInReader(reader io.Reader, match string) (res string, err error) {
 
 // WriteFile creates a new file using the contents provided ('from') at the path provided ('to')
 func WriteFile(from io.Reader, to string, permissions os.FileMode) error {
-	file, err := os.Create(to)
+	file, err := os.Create(to) // #nosec G304 -- This helper writes to the local path chosen by its caller.
 	if err != nil {
 		return fmt.Errorf("failed to create file '%s': %w", to, err)
 	}
