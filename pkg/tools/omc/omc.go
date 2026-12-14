@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	gogithub "github.com/google/go-github/v80/github"
 
@@ -36,10 +37,10 @@ func (t *Tool) Install() error {
 
 	matches := github.FindAssetsForArchAndOS(release.Assets)
 	matches = github.FindAssetsContaining([]string{".tar.gz"}, matches)
-	if len(matches) != 1 {
-		return fmt.Errorf("unexpected number of assets found matching system spec: expected 1, got %d.\nMatching assets: %v", len(matches), matches)
+	toolArchiveAsset, err := selectArchive(matches)
+	if err != nil {
+		return err
 	}
-	toolArchiveAsset := matches[0]
 
 	// Download the arch- & os-specific assets
 	toolDir := t.ToolDir()
@@ -80,6 +81,22 @@ func (t *Tool) Install() error {
 		return fmt.Errorf("failed to link new '%s' binary to '%s': %w", toolExecutable, base.LatestDir, err)
 	}
 	return nil
+}
+
+func selectArchive(matches []*gogithub.ReleaseAsset) (*gogithub.ReleaseAsset, error) {
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) == 2 {
+		// Prefer arm64 when upstream publishes the same target under both architecture names.
+		for i, asset := range matches {
+			stem, ok := strings.CutSuffix(asset.GetName(), "_arm64.tar.gz")
+			if ok && matches[1-i].GetName() == stem+"_aarch64.tar.gz" {
+				return asset, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("unexpected number of assets found matching system spec: expected 1, got %d.\nMatching assets: %v", len(matches), matches)
 }
 
 func verifyAssetDigest(path, digest string) error {

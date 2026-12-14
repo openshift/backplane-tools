@@ -4,7 +4,36 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	gogithub "github.com/google/go-github/v80/github"
 )
+
+func TestSelectArchive(t *testing.T) {
+	t.Parallel()
+
+	arm64 := &gogithub.ReleaseAsset{Name: new("omc_Darwin_arm64.tar.gz")}
+	aarch64 := &gogithub.ReleaseAsset{Name: new("omc_Darwin_aarch64.tar.gz")}
+	other := &gogithub.ReleaseAsset{Name: new("omc_mac_aarch64.tar.gz")}
+	for _, tt := range []struct {
+		name    string
+		matches []*gogithub.ReleaseAsset
+		want    *gogithub.ReleaseAsset
+	}{
+		{"aliases", []*gogithub.ReleaseAsset{aarch64, arm64}, arm64},
+		{"aliases reversed", []*gogithub.ReleaseAsset{arm64, aarch64}, arm64},
+		{"alias only", []*gogithub.ReleaseAsset{aarch64}, aarch64},
+		{"ambiguous", []*gogithub.ReleaseAsset{arm64, other}, nil},
+		{"missing", nil, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := selectArchive(tt.matches)
+			if got != tt.want || (err != nil) != (tt.want == nil) {
+				t.Fatalf("selectArchive() = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
 
 func TestVerifyAssetDigest(t *testing.T) {
 	t.Parallel()
