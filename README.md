@@ -44,6 +44,7 @@ The tools currently managed by this application include:
 * ocm
 * osdctl
 * rosa
+* rosa-boundary
 
 For ROSA releases that publish both ZIP and tar.gz archives for the same platform, backplane-tools installs the ZIP archive and verifies it against the release checksum file.
 
