@@ -19,6 +19,7 @@ import (
 	"github.com/openshift/backplane-tools/pkg/tools/omc"
 	"github.com/openshift/backplane-tools/pkg/tools/osdctl"
 	"github.com/openshift/backplane-tools/pkg/tools/rosa"
+	"github.com/openshift/backplane-tools/pkg/tools/rosaboundary"
 	"github.com/openshift/backplane-tools/pkg/tools/self"
 	"github.com/openshift/backplane-tools/pkg/tools/yq"
 	"github.com/openshift/backplane-tools/pkg/utils"
@@ -90,6 +91,9 @@ func initMap() {
 
 	rosaTool := rosa.New()
 	toolMap[rosaTool.Name()] = rosaTool
+
+	rosaBoundaryTool := rosaboundary.New()
+	toolMap[rosaBoundaryTool.Name()] = rosaBoundaryTool
 
 	yqTool := yq.New()
 	toolMap[yqTool.Name()] = yqTool
